@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tap Till You Find It</title>
+<style>
+  :root{
+    --bg: #0f0f14;
+    --panel: #1a1a22;
+    --red: #ff3b3b;
+    --red-dark: #c62828;
+    --text: #f2f2f2;
+    --muted: #9a9aa5;
+    --accent: #4fd1c5;
+  }
+  *{ box-sizing: border-box; }
+  html, body{
+    margin:0; padding:0; height:100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  #app{
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    padding: 24px;
+    text-align:center;
+  }
+  h1{
+    font-size: clamp(22px, 5vw, 34px);
+    margin-bottom: 8px;
+  }
+  p.sub{
+    color: var(--muted);
+    margin-top:0;
+    margin-bottom: 36px;
+    max-width: 420px;
+  }
+  .red-button{
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    border: none;
+    background: radial-gradient(circle at 35% 30%, #ff6b6b, var(--red) 55%, var(--red-dark) 100%);
+    box-shadow: 0 0 0 8px rgba(255,59,59,0.12), 0 12px 30px rgba(255,59,59,0.35);
+    color: white;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+    animation: pulse 1.8s infinite;
+  }
+  .red-button:hover{ transform: scale(1.04); }
+  .red-button:active{ transform: scale(0.94); }
+  @keyframes pulse{
+    0%   { box-shadow: 0 0 0 8px rgba(255,59,59,0.12), 0 12px 30px rgba(255,59,59,0.35); }
+    50%  { box-shadow: 0 0 0 14px rgba(255,59,59,0.05), 0 12px 30px rgba(255,59,59,0.45); }
+    100% { box-shadow: 0 0 0 8px rgba(255,59,59,0.12), 0 12px 30px rgba(255,59,59,0.35); }
+  }
+  .counter{
+    margin-top: 28px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .panel{
+    width: 100%;
+    max-width: 480px;
+    background: var(--panel);
+    border-radius: 18px;
+    padding: 28px 24px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.35);
+  }
+  .panel h2{
+    margin-top: 0;
+  }
+  .small-red{
+    background: var(--red);
+    border: none;
+    color: white;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 15px;
+    margin-top: 18px;
+  }
+  .small-red:hover{ background: var(--red-dark); }
+  .keep-btn{
+    background: var(--accent);
+    border: none;
+    color: #05201d;
+    padding: 12px 22px;
+    border-radius: 999px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 15px;
+    margin-top: 18px;
+    margin-left: 10px;
+  }
+  .row{ display:flex; justify-content:center; flex-wrap: wrap; }
+  input[type="text"], input[type="number"]{
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid #333;
+    background: #0f0f14;
+    color: var(--text);
+    font-size: 15px;
+    width: 140px;
+    text-align:center;
+  }
+  .choice-btn{
+    background: #262633;
+    border: 1px solid #3a3a4a;
+    color: var(--text);
+    padding: 14px 18px;
+    border-radius: 12px;
+    font-size: 18px;
+    margin: 6px;
+    cursor: pointer;
+  }
+  .choice-btn:hover{ background: #31313f; }
+  #memGrid{
+    display:grid;
+    grid-template-columns: repeat(2, 90px);
+    gap: 12px;
+    justify-content:center;
+    margin: 20px 0;
+  }
+  .memCell{
+    width: 90px; height: 90px;
+    border-radius: 14px;
+    cursor: pointer;
+    opacity: 0.85;
+    transition: transform 0.1s ease, opacity 0.1s ease;
+  }
+  .memCell:hover{ transform: scale(1.03); opacity: 1; }
+  .clickTarget{
+    width: 130px; height: 130px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: none;
+    font-size: 18px;
+    font-weight: 700;
+    color: #05201d;
+    cursor: pointer;
+    margin: 16px auto;
+    display:block;
+  }
+  .msg{
+    min-height: 24px;
+    margin-top: 12px;
+    font-weight: 600;
+  }
+  footer{
+    margin-top: 40px;
+    color: #55555f;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script>
+/* ---------------- CORE HUB ---------------- */
+
+let tapCount = 0;
+window._timers = [];
+
+function clearTimers(){
+  window._timers.forEach(t => clearInterval(t));
+  window._timers = [];
+}
+
+const games = [
+  { name: "Reaction Speed", render: renderReaction },
+  { name: "Guess the Number", render: renderGuessNumber },
+  { name: "Rock Paper Scissors", render: renderRPS },
+  { name: "Color Memory", render: renderMemory },
+  { name: "Click Frenzy", render: renderClickFrenzy },
+  { name: "Coin Flip Call", render: renderCoinFlip },
+  { name: "Whack-a-Mole", render: renderWhack },
+  { name: "Math Blitz", render: renderMathBlitz },
+  { name: "Emoji Match", render: renderEmojiMatch },
+  { name: "Higher or Lower", render: renderHighLow },
+  { name: "Balloon Pop", render: renderBalloonPop }
+];
+
+function app(){ return document.getElementById("app"); }
+
+function renderHub(){
+  clearTimers();
+  app().innerHTML = `
+    <h1>🔴 Tap Till You Find It</h1>
+    <p class="sub">Tap the red button. You'll land on a random mini-game. Keep tapping back until you find the one that's perfect for you.</p>
+    <button class="red-button" onclick="goRandom()">TAP ME</button>
+    <div class="counter">Games tried: ${tapCount}</div>
+    <footer>Made for endless button-tapping fun</footer>
+  `;
+}
+
+function goRandom(){
+  clearTimers();
+  tapCount++;
+  const pick = games[Math.floor(Math.random() * games.length)];
+  pick.render();
+}
+
+function backButton(extra){
+  return `
+    <div class="row">
+      <button class="small-red" onclick="goRandom()">🔴 Try Another Game</button>
+      ${extra || ""}
+      <button class="keep-btn" onclick="renderHub()">This is perfect! Stop here</button>
+    </div>
+  `;
+}
+
+/* ---------------- GAME 1: Reaction Speed ---------------- */
+function renderReaction(){
+  app().innerHTML = `
+    <div class="panel">
+      <h2>⚡ Reaction Speed</h2>
+      <p class="sub">Wait for the box to turn green, then click it as fast as you can.</p>
+      <div id="reactBox" style="width:100%;height:140px;border-radius:14px;background:#3a3a4a;
+        display:flex;align-items:center;justify-content:center;cursor:pointer;font-weight:700;"
+        onclick="reactClick()">Wait...</div>
+      <div class="msg" id="reactMsg"></div>
+      ${backButton()}
+    </div>
+  `;
+  window._reactState = "waiting";
+  const box = document.getElementById("reactBox");
+  const delay = 1000 + Math.random() * 2500;
+  const t = setTimeout(() => {
+    if (document.getElementById("reactBox") !== box) return;
+    window._reactState = "ready";
+    window._reactStart = Date.now();
+    box.style.background = "#2ecc71";
+    box.textContent = "CLICK NOW!";
+  }, delay);
+  window._timers.push(t);
+}
+function reactClick(){
+  const msg = document.getElementById("reactMsg");
+  if (window._reactState === "waiting"){
+    msg.textContent = "Too soon! You jumped the gun.";
+    msg.style.color = "var(--red)";
+  } else if (window._reactState === "ready"){
+    const ms = Date.now() - window._reactStart;
+    msg.textContent = `Your reaction time: ${ms} ms`;
+    msg.style.color = "var(--accent)";
+    window._reactState = "done";
+  }
+}
+
+/* ---------------- GAME 2: Guess the Number ---------------- */
+function renderGuessNumber(){
+  window._secretNum = Math.floor(Math.random() * 20) + 1;
+  window._guessTries = 0;
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🔢 Guess the Number</h2>
+      <p class="sub">I'm thinking of a number between 1 and 20.</p>
+      <input type="number" id="guessInput" min="1" max="20" placeholder="Your guess">
+      <button class="small-red" onclick="checkGuess()" style="margin-left:8px;">Guess</button>
+      <div class="msg" id="guessMsg"></div>
+      ${backButton()}
+    </div>
+  `;
+}
+function checkGuess(){
+  const val = parseInt(document.getElementById("guessInput").value, 10);
+  const msg = document.getElementById("guessMsg");
+  if (isNaN(val)){ msg.textContent = "Type a number first!"; return; }
+  window._guessTries++;
+  if (val === window._secretNum){
+    msg.style.color = "var(--accent)";
+    msg.textContent = `Correct! It was ${val}. You got it in ${window._guessTries} tries.`;
+  } else if (val < window._secretNum){
+    msg.style.color = "var(--muted)";
+    msg.textContent = "Higher!";
+  } else {
+    msg.style.color = "var(--muted)";
+    msg.textContent = "Lower!";
+  }
+}
+
+/* ---------------- GAME 3: Rock Paper Scissors ---------------- */
+function renderRPS(){
+  app().innerHTML = `
+    <div class="panel">
+      <h2>✊ Rock Paper Scissors</h2>
+      <p class="sub">Pick one, versus the computer.</p>
+      <div>
+        <button class="choice-btn" onclick="playRPS('rock')">🪨 Rock</button>
+        <button class="choice-btn" onclick="playRPS('paper')">📄 Paper</button>
+        <button class="choice-btn" onclick="playRPS('scissors')">✂️ Scissors</button>
+      </div>
+      <div class="msg" id="rpsMsg"></div>
+      ${backButton()}
+    </div>
+  `;
+}
+function playRPS(choice){
+  const opts = ["rock", "paper", "scissors"];
+  const cpu = opts[Math.floor(Math.random() * 3)];
+  const msg = document.getElementById("rpsMsg");
+  let result;
+  if (cpu === choice) result = "It's a tie!";
+  else if (
+    (choice === "rock" && cpu === "scissors") ||
+    (choice === "paper" && cpu === "rock") ||
+    (choice === "scissors" && cpu === "paper")
+  ) result = "You win! 🎉";
+  else result = "Computer wins!";
+  msg.style.color = result.includes("win! 🎉") ? "var(--accent)" : "var(--muted)";
+  msg.textContent = `You: ${choice} | Computer: ${cpu} — ${result}`;
+}
+
+/* ---------------- GAME 4: Color Memory ---------------- */
+function renderMemory(){
+  const colors = ["#ff3b3b", "#4fd1c5", "#f1c40f", "#9b59b6"];
+  window._memSeq = [];
+  window._memPlayer = [];
+  window._memColors = colors;
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🧠 Color Memory</h2>
+      <p class="sub">Watch the sequence, then repeat it by clicking the tiles.</p>
+      <div id="memGrid">
+        ${colors.map((c,i)=>`<div class="memCell" style="background:${c}" onclick="memClick(${i})"></div>`).join("")}
+      </div>
+      <div class="msg" id="memMsg">Get ready...</div>
+      ${backButton(`<button class="small-red" onclick="memNextRound()" style="background:#333;">Restart Round</button>`)}
+    </div>
+  `;
+  memNextRound();
+}
+function memNextRound(){
+  window._memSeq.push(Math.floor(Math.random() * 4));
+  window._memPlayer = [];
+  const msg = document.getElementById("memMsg");
+  if (!msg) return;
+  msg.textContent = `Round ${window._memSeq.length} — watch closely`;
+  playMemSeq();
+}
+function playMemSeq(){
+  const grid = document.getElementById("memGrid");
+  if (!grid) return;
+  const cells = grid.querySelectorAll(".memCell");
+  let i = 0;
+  const interval = setInterval(() => {
+    if (!document.getElementById("memGrid")){ clearInterval(interval); return; }
+    cells.forEach(c => c.style.outline = "none");
+    if (i > 0) cells[window._memSeq[i-1]].style.outline = "none";
+    if (i < window._memSeq.length){
+      const cell = cells[window._memSeq[i]];
+      cell.style.outline = "4px solid white";
+      setTimeout(() => { if (cell) cell.style.outline = "none"; }, 350);
+      i++;
+    } else {
+      clearInterval(interval);
+      const m = document.getElementById("memMsg");
+      if (m) m.textContent = "Your turn! Repeat the sequence.";
+    }
+  }, 600);
+  window._timers.push(interval);
+}
+function memClick(i){
+  window._memPlayer.push(i);
+  const idx = window._memPlayer.length - 1;
+  const msg = document.getElementById("memMsg");
+  if (window._memPlayer[idx] !== window._memSeq[idx]){
+    msg.style.color = "var(--red)";
+    msg.textContent = `Wrong! You reached round ${window._memSeq.length}. Hit "Restart Round" to try again.`;
+    return;
+  }
+  if (window._memPlayer.length === window._memSeq.length){
+    msg.style.color = "var(--accent)";
+    msg.textContent = "Correct sequence! Next round starting...";
+    setTimeout(memNextRound, 1000);
+  }
+}
+
+/* ---------------- GAME 5: Click Frenzy ---------------- */
+function renderClickFrenzy(){
+  window._frenzyCount = 0;
+  window._frenzyActive = false;
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🖱️ Click Frenzy</h2>
+      <p class="sub">Click the circle as many times as you can in 5 seconds.</p>
+      <button class="clickTarget" id="frenzyBtn" onclick="frenzyClick()">Start!</button>
+      <div class="msg" id="frenzyMsg">Clicks: 0</div>
+      ${backButton()}
+    </div>
+  `;
+}
+function frenzyClick(){
+  const btn = document.getElementById("frenzyBtn");
+  const msg = document.getElementById("frenzyMsg");
+  if (!window._frenzyActive){
+    window._frenzyActive = true;
+    window._frenzyCount = 0;
+    btn.textContent = "GO!";
+    let timeLeft = 5;
+    msg.textContent = `Time left: ${timeLeft}s | Clicks: 0`;
+    const timer = setInterval(() => {
+      timeLeft--;
+      if (timeLeft <= 0){
+        clearInterval(timer);
+        window._frenzyActive = false;
+        btn.textContent = "Done!";
+        msg.style.color = "var(--accent)";
+        msg.textContent = `Time's up! Final score: ${window._frenzyCount} clicks`;
+      } else {
+        msg.textContent = `Time left: ${timeLeft}s | Clicks: ${window._frenzyCount}`;
+      }
+    }, 1000);
+    window._timers.push(timer);
+  } else {
+    window._frenzyCount++;
+    msg.textContent = msg.textContent.replace(/Clicks: \d+/, `Clicks: ${window._frenzyCount}`);
+  }
+}
+
+/* ---------------- GAME 6: Coin Flip Call ---------------- */
+function renderCoinFlip(){
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🪙 Coin Flip Call</h2>
+      <p class="sub">Call it before you flip.</p>
+      <div>
+        <button class="choice-btn" onclick="flipCoin('heads')">Heads</button>
+        <button class="choice-btn" onclick="flipCoin('tails')">Tails</button>
+      </div>
+      <div class="msg" id="coinMsg"></div>
+      ${backButton()}
+    </div>
+  `;
+}
+function flipCoin(call){
+  const result = Math.random() < 0.5 ? "heads" : "tails";
+  const msg = document.getElementById("coinMsg");
+  const won = call === result;
+  msg.style.color = won ? "var(--accent)" : "var(--muted)";
+  msg.textContent = `Coin landed on ${result}. You called ${call}. ${won ? "You win! 🎉" : "Better luck next flip."}`;
+}
+
+/* ---------------- GAME 7: Whack-a-Mole ---------------- */
+function renderWhack(){
+  window._moleScore = 0;
+  window._moleActive = -1;
+  window._moleGameActive = true;
+  const holes = Array.from({length: 9}, (_, i) => `
+    <div class="moleCell" id="hole${i}" style="background:#262633;width:80px;height:80px;border-radius:14px;
+      display:flex;align-items:center;justify-content:center;font-size:34px;cursor:pointer;" onclick="whackClick(${i})"></div>
+  `).join("");
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🐹 Whack-a-Mole</h2>
+      <p class="sub">Click the mole the instant it pops up. 15 seconds on the clock.</p>
+      <div style="display:grid;grid-template-columns:repeat(3, 80px);gap:10px;justify-content:center;margin:20px 0;">
+        ${holes}
+      </div>
+      <div class="msg" id="moleMsg">Score: 0 | Time: 15s</div>
+      ${backButton()}
+    </div>
+  `;
+  let timeLeft = 15;
+  const spawn = setInterval(() => {
+    if (window._moleActive >= 0){
+      const prev = document.getElementById(`hole${window._moleActive}`);
+      if (prev) prev.textContent = "";
+    }
+    window._moleActive = Math.floor(Math.random() * 9);
+    const cell = document.getElementById(`hole${window._moleActive}`);
+    if (cell) cell.textContent = "🐹";
+  }, 700);
+  const clock = setInterval(() => {
+    timeLeft--;
+    const msg = document.getElementById("moleMsg");
+    if (timeLeft <= 0){
+      clearInterval(spawn); clearInterval(clock);
+      window._moleGameActive = false;
+      window._moleActive = -1;
+      if (msg){ msg.style.color = "var(--accent)"; msg.textContent = `Time's up! Final score: ${window._moleScore}`; }
+      document.querySelectorAll(".moleCell").forEach(c => c.textContent = "");
+    } else if (msg){
+      msg.textContent = `Score: ${window._moleScore} | Time: ${timeLeft}s`;
+    }
+  }, 1000);
+  window._timers.push(spawn, clock);
+}
+function whackClick(i){
+  if (!window._moleGameActive) return;
+  if (i === window._moleActive){
+    window._moleScore++;
+    window._moleActive = -1;
+    const cell = document.getElementById(`hole${i}`);
+    if (cell) cell.textContent = "";
+    const msg = document.getElementById("moleMsg");
+    if (msg) msg.textContent = msg.textContent.replace(/Score: \d+/, `Score: ${window._moleScore}`);
+  }
+}
+
+/* ---------------- GAME 8: Math Blitz ---------------- */
+function renderMathBlitz(){
+  window._mathScore = 0;
+  window._mathActive = true;
+  nextMathProblem();
+  app().innerHTML = `
+    <div class="panel">
+      <h2>➕ Math Blitz</h2>
+      <p class="sub">Solve as many as you can in 20 seconds.</p>
+      <div class="msg" id="mathProblem" style="font-size:26px;"></div>
+      <input type="number" id="mathInput" placeholder="Answer" onkeydown="if(event.key==='Enter') submitMath()">
+      <button class="small-red" id="mathSubmitBtn" onclick="submitMath()" style="margin-left:8px;">Submit</button>
+      <div class="msg" id="mathMsg">Score: 0 | Time: 20s</div>
+      ${backButton()}
+    </div>
+  `;
+  renderMathProblem();
+  let timeLeft = 20;
+  const clock = setInterval(() => {
+    timeLeft--;
+    const msg = document.getElementById("mathMsg");
+    if (timeLeft <= 0){
+      clearInterval(clock);
+      window._mathActive = false;
+      const input = document.getElementById("mathInput");
+      const btn = document.getElementById("mathSubmitBtn");
+      if (input) input.disabled = true;
+      if (btn) btn.disabled = true;
+      if (msg){ msg.style.color = "var(--accent)"; msg.textContent = `Time's up! Final score: ${window._mathScore}`; }
+    } else if (msg){
+      msg.textContent = `Score: ${window._mathScore} | Time: ${timeLeft}s`;
+    }
+  }, 1000);
+  window._timers.push(clock);
+}
+function nextMathProblem(){
+  const ops = ["+", "-", "×"];
+  const op = ops[Math.floor(Math.random() * ops.length)];
+  const a = Math.floor(Math.random() * 20) + 1;
+  const b = Math.floor(Math.random() * (op === "×" ? 10 : 20)) + 1;
+  let answer;
+  if (op === "+") answer = a + b;
+  else if (op === "-") answer = a - b;
+  else answer = a * b;
+  window._mathA = a; window._mathB = b; window._mathOp = op; window._mathAnswer = answer;
+}
+function renderMathProblem(){
+  const p = document.getElementById("mathProblem");
+  if (p) p.textContent = `${window._mathA} ${window._mathOp} ${window._mathB} = ?`;
+}
+function submitMath(){
+  if (!window._mathActive) return;
+  const input = document.getElementById("mathInput");
+  const val = parseInt(input.value, 10);
+  if (!isNaN(val) && val === window._mathAnswer) window._mathScore++;
+  input.value = "";
+  nextMathProblem();
+  renderMathProblem();
+}
+
+/* ---------------- GAME 9: Emoji Match ---------------- */
+function renderEmojiMatch(){
+  const emojiSet = ["🍕","🚀","🐙","🎸","🌵","🍩"];
+  const deck = [...emojiSet, ...emojiSet]
+    .map(e => ({ emoji: e, flipped: false, matched: false }))
+    .sort(() => Math.random() - 0.5);
+  window._matchDeck = deck;
+  window._matchOpen = [];
+  window._matchMoves = 0;
+  window._matchFound = 0;
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🃏 Emoji Match</h2>
+      <p class="sub">Find all 6 matching pairs in as few moves as possible.</p>
+      <div id="matchGrid" style="display:grid;grid-template-columns:repeat(4, 64px);gap:8px;justify-content:center;margin:18px 0;"></div>
+      <div class="msg" id="matchMsg">Moves: 0</div>
+      ${backButton()}
+    </div>
+  `;
+  drawMatchGrid();
+}
+function drawMatchGrid(){
+  const grid = document.getElementById("matchGrid");
+  if (!grid) return;
+  grid.innerHTML = window._matchDeck.map((card, i) => `
+    <div onclick="matchClick(${i})" style="width:64px;height:64px;border-radius:10px;font-size:28px;
+      display:flex;align-items:center;justify-content:center;cursor:pointer;
+      background:${card.matched ? "#1f4d3f" : "#262633"};">
+      ${(card.flipped || card.matched) ? card.emoji : ""}
+    </div>
+  `).join("");
+}
+function matchClick(i){
+  const card = window._matchDeck[i];
+  if (card.flipped || card.matched || window._matchOpen.length === 2) return;
+  card.flipped = true;
+  window._matchOpen.push(i);
+  drawMatchGrid();
+  if (window._matchOpen.length === 2){
+    window._matchMoves++;
+    const [a, b] = window._matchOpen;
+    const msg = document.getElementById("matchMsg");
+    if (window._matchDeck[a].emoji === window._matchDeck[b].emoji){
+      window._matchDeck[a].matched = true;
+      window._matchDeck[b].matched = true;
+      window._matchOpen = [];
+      window._matchFound++;
+      drawMatchGrid();
+      if (window._matchFound === 6){
+        if (msg){ msg.style.color = "var(--accent)"; msg.textContent = `You found all pairs in ${window._matchMoves} moves!`; }
+      } else if (msg){
+        msg.textContent = `Moves: ${window._matchMoves}`;
+      }
+    } else {
+      if (msg) msg.textContent = `Moves: ${window._matchMoves}`;
+      const t = setTimeout(() => {
+        window._matchDeck[a].flipped = false;
+        window._matchDeck[b].flipped = false;
+        window._matchOpen = [];
+        drawMatchGrid();
+      }, 700);
+      window._timers.push(t);
+    }
+  }
+}
+
+/* ---------------- GAME 10: Higher or Lower ---------------- */
+function renderHighLow(){
+  window._hlCurrent = Math.floor(Math.random() * 13) + 1;
+  window._hlStreak = 0;
+  window._hlBest = window._hlBest || 0;
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🎴 Higher or Lower</h2>
+      <p class="sub">Guess if the next card is higher or lower. Keep the streak alive.</p>
+      <div class="msg" style="font-size:40px;" id="hlCard">${window._hlCurrent}</div>
+      <div class="row">
+        <button class="choice-btn" onclick="hlGuess('lower')">⬇️ Lower</button>
+        <button class="choice-btn" onclick="hlGuess('higher')">⬆️ Higher</button>
+      </div>
+      <div class="msg" id="hlMsg">Streak: 0 | Best: ${window._hlBest}</div>
+      ${backButton()}
+    </div>
+  `;
+}
+function hlGuess(guess){
+  const next = Math.floor(Math.random() * 13) + 1;
+  const msg = document.getElementById("hlMsg");
+  const cardEl = document.getElementById("hlCard");
+  let correct;
+  if (next === window._hlCurrent) correct = null;
+  else correct = (guess === "higher") === (next > window._hlCurrent);
+  cardEl.textContent = next;
+  if (correct === null){
+    msg.textContent = "Same value — push, guess again!";
+  } else if (correct){
+    window._hlStreak++;
+    window._hlBest = Math.max(window._hlBest, window._hlStreak);
+    msg.style.color = "var(--accent)";
+    msg.textContent = `Correct! Streak: ${window._hlStreak} | Best: ${window._hlBest}`;
+  } else {
+    msg.style.color = "var(--red)";
+    msg.textContent = `Wrong! Streak reset. Best: ${window._hlBest}`;
+    window._hlStreak = 0;
+  }
+  window._hlCurrent = next;
+}
+
+/* ---------------- GAME 11: Balloon Pop ---------------- */
+function renderBalloonPop(){
+  window._balloonScore = 0;
+  app().innerHTML = `
+    <div class="panel">
+      <h2>🎈 Balloon Pop</h2>
+      <p class="sub">Pop as many balloons as you can before they float away. 10 seconds!</p>
+      <div id="balloonField" style="position:relative;width:100%;height:220px;background:#0f0f14;border-radius:14px;overflow:hidden;"></div>
+      <div class="msg" id="balloonMsg">Score: 0 | Time: 10s</div>
+      ${backButton()}
+    </div>
+  `;
+  const field = document.getElementById("balloonField");
+  const colors = ["#ff3b3b","#4fd1c5","#f1c40f","#9b59b6","#ff8fab"];
+  const spawn = setInterval(() => {
+    const b = document.createElement("div");
+    const size = 40 + Math.random() * 20;
+    const left = Math.random() * (field.clientWidth - size);
+    b.textContent = "🎈";
+    b.style.position = "absolute";
+    b.style.left = `${left}px`;
+    b.style.bottom = "-40px";
+    b.style.fontSize = `${size}px`;
+    b.style.cursor = "pointer";
+    b.style.filter = `hue-rotate(${Math.floor(Math.random()*360)}deg)`;
+    b.style.transition = "bottom 2.5s linear";
+    b.onclick = () => {
+      window._balloonScore++;
+      b.remove();
+      const msg = document.getElementById("balloonMsg");
+      if (msg) msg.textContent = msg.textContent.replace(/Score: \d+/, `Score: ${window._balloonScore}`);
+    };
+    field.appendChild(b);
+    requestAnimationFrame(() => { b.style.bottom = `${field.clientHeight + 40}px`; });
+    setTimeout(() => b.remove(), 2600);
+  }, 500);
+  let timeLeft = 10;
+  const clock = setInterval(() => {
+    timeLeft--;
+    const msg = document.getElementById("balloonMsg");
+    if (timeLeft <= 0){
+      clearInterval(spawn); clearInterval(clock);
+      field.innerHTML = "";
+      if (msg){ msg.style.color = "var(--accent)"; msg.textContent = `Time's up! Final score: ${window._balloonScore}`; }
+    } else if (msg){
+      msg.textContent = `Score: ${window._balloonScore} | Time: ${timeLeft}s`;
+    }
+  }, 1000);
+  window._timers.push(spawn, clock);
+}
+
+/* ---------------- INIT ---------------- */
+renderHub();
+</script>
+</body>
+</html>
